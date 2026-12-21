@@ -33,6 +33,10 @@ async def test_generation_returns_ranked_scored_variants(agent, brief):
     assert all(len(headline) <= 40 for headline in headlines)
     assert result.variants[0].score.overall >= 80
     assert "beast" not in result.variants[0].creative.headline.lower()
+    retrieved = " ".join(chunk.excerpt.lower() for chunk in result.context_used)
+    winner = result.variants[0].creative
+    winner_text = f"{winner.headline} {winner.body}".lower()
+    assert any(token in winner_text for token in retrieved.split() if len(token) > 4)
 
 
 async def test_generation_can_skip_scoring(agent, brief):

@@ -1,9 +1,6 @@
 from app.models.schemas import ContextChunk, GenerateRequest
-from app.prompts.templates import (
-    assemble_context,
-    build_generation_prompt,
-    summarize_chunks,
-)
+from app.prompts.context import brand_evidence, generation_brief, summarize_chunks
+from app.prompts.modules import CritiqueCreatives, GenerateCreatives, OptimizeCreative
 
 
 def _chunk(doc_id: str, score: float, text: str) -> ContextChunk:
@@ -16,19 +13,14 @@ def _chunk(doc_id: str, score: float, text: str) -> ContextChunk:
     )
 
 
-def test_generation_prompt_includes_brief_and_json_contract(brief):
+def test_generation_brief_includes_campaign_fields(brief):
     request = GenerateRequest.model_validate(brief)
-    chunks = [_chunk("ns-voice", 0.9, "Calm and specific trail language.")]
-    system, user = build_generation_prompt(request, chunks, char_budget=2000)
-
-    assert "Gemini" in system
-    assert "northstar-outdoor" in user
-    assert "Drive spring trail-running shoe sales" in user
-    assert "paid_social" in user
-    assert "variant_count: 3" in user
-    assert "ns-voice" in user
-    assert "image_prompt" in user
-    assert "Beast the mountain" in user
+    text = generation_brief(request)
+    assert "northstar-outdoor" in text
+    assert "Drive spring trail-running shoe sales" in text
+    assert "paid_social" in text
+    assert "variant_count: 3" in text
+    assert "Beast the mountain" in text
 
 
 def test_context_budget_prefers_higher_scoring_chunks():
@@ -41,7 +33,20 @@ def test_context_budget_prefers_higher_scoring_chunks():
     assert "low" not in assembled
 
 
-def test_assemble_context_handles_missing_evidence():
-    text = assemble_context(brief_lines=["brand_id: demo"], chunks=[], char_budget=500)
-    assert "(none)" in text
-    assert "brand_id: demo" in text
+def test_brand_evidence_marks_missing_chunks():
+    assert brand_evidence([], char_budget=500) == "(none)"
+    text = brand_evidence(
+        [_chunk("ns-voice", 0.9, "Calm and specific trail language.")],
+        char_budget=500,
+    )
+    assert "ns-voice" in text
+    assert "Calm and specific trail language." in text
+
+
+def test_dspy_signatures_cover_generate_critique_and_optimize():
+    assert set(GenerateCreatives.input_fields) == {"brand_evidence", "creative_brief"}
+    assert set(GenerateCreatives.output_fields) == {"variants"}
+    assert set(CritiqueCreatives.input_fields) == {"brand_evidence", "creative_brief", "variants"}
+    assert set(CritiqueCreatives.output_fields) == {"scores"}
+    assert "brand_evidence" in OptimizeCreative.input_fields
+    assert {"headline", "body", "cta", "changes"} <= set(OptimizeCreative.output_fields)

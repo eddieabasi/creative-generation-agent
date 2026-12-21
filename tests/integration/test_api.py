@@ -6,6 +6,7 @@ def test_health(client):
     assert payload["gemini"] == "mock-gemini"
     assert payload["embeddings"] == "local-hash"
     assert payload["brand_documents"] >= 8
+    assert payload["prompt_layer"] == "dspy"
 
 
 def test_generate_endpoint(client, brief, expected_shape):
