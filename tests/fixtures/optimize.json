@@ -1,0 +1,18 @@
+{
+  "brand_id": "northstar-outdoor",
+  "campaign_objective": "Drive spring trail-running shoe sales among urban runners",
+  "target_audience": "City runners 25-40 who train before work",
+  "inventory_type": "paid_social",
+  "feedback": "Make the call to action more specific and keep the traction proof.",
+  "creative": {
+    "headline": "Beast the mountain",
+    "body": "Unleash a new you on every climb.",
+    "cta": "Go now",
+    "image_prompt": "Shouting athlete, no product detail"
+  },
+  "performance_constraints": {
+    "max_headline_chars": 40,
+    "max_body_chars": 125,
+    "forbidden_claims": ["cure injury", "guaranteed PR"]
+  }
+}

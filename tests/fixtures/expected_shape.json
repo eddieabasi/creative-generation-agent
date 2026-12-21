@@ -1,0 +1,29 @@
+{
+  "generate_response_keys": [
+    "request_id",
+    "brand_id",
+    "variants",
+    "recommended_variant_id",
+    "explanation",
+    "context_used",
+    "model",
+    "prompt_chars"
+  ],
+  "creative_keys": [
+    "variant_id",
+    "headline",
+    "body",
+    "cta",
+    "image_prompt",
+    "angle",
+    "rationale"
+  ],
+  "score_keys": [
+    "overall",
+    "brand_fit",
+    "clarity",
+    "cta_strength",
+    "constraint_compliance",
+    "notes"
+  ]
+}

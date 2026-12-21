@@ -1,11 +1,15 @@
 [project]
 name = "creative-generation-agent"
 version = "0.1.0"
-description = "Creative generation and optimization agent with Gemini prompt engineering and brand RAG."
+description = "Creative generation and optimization agent with DSPy modules, mockable Gemini, and brand RAG."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "dspy>=3.5",
     "fastapi>=0.115",
+    "google-cloud-secret-manager>=2.21",
+    "google-genai>=1.0",
+    "litellm>=1.60",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "uvicorn[standard]>=0.32",
@@ -24,6 +28,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"data/brand_library.json" = "data/brand_library.json"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

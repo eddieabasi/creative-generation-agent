@@ -1,0 +1,70 @@
+{
+  "brands": [
+    {
+      "brand_id": "northstar-outdoor",
+      "name": "Northstar Outdoor",
+      "documents": [
+        {
+          "doc_id": "ns-voice",
+          "kind": "brand_guideline",
+          "title": "Brand voice",
+          "text": "Northstar Outdoor sounds capable, calm, and specific. Prefer concrete trail conditions, materials, and use cases over hype. Speak to people who train early, pack light, and care about weather. Avoid slang, celebrity tone, and luxury language."
+        },
+        {
+          "doc_id": "ns-do-dont",
+          "kind": "do_dont",
+          "title": "Do and don't rules",
+          "text": "Do name the product benefit in plain language. Do mention weather readiness, traction, or pack weight when relevant. Don't claim injury cure, medical outcomes, or guaranteed personal records. Don't use fear, shame, or competitor attacks. Don't promise overnight transformation."
+        },
+        {
+          "doc_id": "ns-tone-examples",
+          "kind": "tone_example",
+          "title": "Approved tone examples",
+          "text": "Approved lines: 'Grip for wet granite, not just dry track.' 'A shell that packs into the bottle pocket.' 'Start the loop before the city wakes.' Rejected lines: 'Unleash your beast mode.' 'Doctors hate this recovery hack.'"
+        },
+        {
+          "doc_id": "ns-audience",
+          "kind": "brand_guideline",
+          "title": "Core audience notes",
+          "text": "Primary buyers are urban trail and road-to-trail runners aged 25 to 40. They commute, train before work, and shop on mobile. They respond to proof of fit, weather, and time saved. They ignore generic fitness motivation."
+        },
+        {
+          "doc_id": "ns-past-social-win",
+          "kind": "past_performance",
+          "title": "Paid social winner, spring shoes",
+          "text": "Past paid social winner for trail shoes: headline 'Wet rock, steady foot.' Body focused on outsole bite and a 30-day trail fit guarantee. CTR 2.8 percent, CVR 3.1 percent. Image prompt used dawn light, wet granite, close crop on the shoe, no faces required."
+        },
+        {
+          "doc_id": "ns-past-social-loss",
+          "kind": "past_performance",
+          "title": "Paid social underperformer",
+          "text": "Underperforming paid social creative used 'Beast the mountain' with a shouting athlete and no product detail. CTR 0.6 percent. Audience comments called it generic gym advertising. Avoid hype verbs and unlabeled product shots."
+        },
+        {
+          "doc_id": "ns-search",
+          "kind": "past_performance",
+          "title": "Search creative pattern",
+          "text": "Search headlines that named the use case and a material outperformed brand-only headlines. Example: 'Waterproof trail shell, 280g'. Keep search headlines under 30 characters when possible and put the product noun first."
+        },
+        {
+          "doc_id": "ns-image-rules",
+          "kind": "brand_guideline",
+          "title": "Image prompt rules",
+          "text": "Image prompts should specify product, terrain, light, and crop. Prefer natural dawn or overcast trail light. Keep logos readable. Do not depict unsafe cliff edges, medical scenes, or children. Include wardrobe that matches trail use, not studio fashion."
+        }
+      ]
+    },
+    {
+      "brand_id": "lumen-kitchen",
+      "name": "Lumen Kitchen",
+      "documents": [
+        {
+          "doc_id": "lk-voice",
+          "kind": "brand_guideline",
+          "title": "Brand voice",
+          "text": "Lumen Kitchen is warm, practical, and weeknight-focused. Talk about time, cleanup, and flavor. Avoid outdoor adventure language."
+        }
+      ]
+    }
+  ]
+}
