@@ -8,7 +8,8 @@ import uuid
 from app.agent.constraints import apply_creative_constraints, apply_score_guardrails
 from app.llm.client import GeminiClient
 from app.models.schemas import Creative, CreativeScore, OptimizeRequest, OptimizeResponse
-from app.prompts.templates import build_critique_prompt, build_optimize_prompt
+from app.prompts.context import brand_evidence, critique_brief, critique_variants, optimize_brief
+from app.prompts.modules import CreativeDspyProgram
 from app.rag.retrieval import BrandRetriever
 
 logger = logging.getLogger("creative.optimization")
@@ -24,6 +25,7 @@ class CreativeOptimizationAgent:
         self.retriever = retriever
         self.gemini = gemini
         self.context_char_budget = context_char_budget
+        self.program = CreativeDspyProgram(gemini)
 
     async def optimize(self, request: OptimizeRequest) -> OptimizeResponse:
         query = " ".join(
@@ -37,8 +39,19 @@ class CreativeOptimizationAgent:
             ]
         )
         chunks = await self.retriever.retrieve(request.brand_id, query)
-        system, user = build_optimize_prompt(request, chunks, self.context_char_budget)
-        payload = await self.gemini.complete_json(system=system, user=user, purpose="optimize")
+        prediction = await self.program.run_optimize(
+            brand_evidence=brand_evidence(chunks, self.context_char_budget),
+            creative_brief=optimize_brief(request),
+        )
+        payload = {
+            "headline": prediction.headline,
+            "body": prediction.body,
+            "cta": prediction.cta,
+            "image_prompt": prediction.image_prompt,
+            "angle": prediction.angle,
+            "rationale": prediction.rationale,
+            "changes": list(prediction.changes or []),
+        }
         refined = Creative(
             variant_id="opt-1",
             headline=str(payload.get("headline", request.creative.headline)).strip(),
@@ -81,14 +94,12 @@ class CreativeOptimizationAgent:
         )
 
     async def _score(self, request: OptimizeRequest, creative: Creative, chunks) -> CreativeScore:
-        system, user = build_critique_prompt(
-            request,
-            [creative.model_dump()],
-            chunks,
-            self.context_char_budget,
+        prediction = await self.program.run_critique(
+            brand_evidence=brand_evidence(chunks, self.context_char_budget),
+            creative_brief=critique_brief(request),
+            variants=critique_variants([creative.model_dump()]),
         )
-        payload = await self.gemini.complete_json(system=system, user=user, purpose="critique")
-        raw_scores = payload.get("scores") or []
+        raw_scores = list(prediction.scores or [])
         item = raw_scores[0] if raw_scores and isinstance(raw_scores[0], dict) else {}
         score = CreativeScore(
             overall=float(item.get("overall", 70)),

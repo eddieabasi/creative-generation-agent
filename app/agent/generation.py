@@ -14,7 +14,8 @@ from app.models.schemas import (
     GenerateResponse,
     RankedCreative,
 )
-from app.prompts.templates import build_critique_prompt, build_generation_prompt
+from app.prompts.context import brand_evidence, critique_brief, critique_variants, generation_brief
+from app.prompts.modules import CreativeDspyProgram
 from app.rag.retrieval import BrandRetriever
 
 logger = logging.getLogger("creative.generation")
@@ -44,13 +45,18 @@ class CreativeGenerationAgent:
         self.gemini = gemini
         self.context_char_budget = context_char_budget
         self.max_variants = max_variants
+        self.program = CreativeDspyProgram(gemini)
 
     async def generate(self, request: GenerateRequest) -> GenerateResponse:
         variant_count = min(request.variant_count, self.max_variants)
         request = request.model_copy(update={"variant_count": variant_count})
         chunks = await self.retriever.retrieve(request.brand_id, retrieval_query(request))
-        system, user = build_generation_prompt(request, chunks, self.context_char_budget)
-        payload = await self.gemini.complete_json(system=system, user=user, purpose="generate")
+        evidence = brand_evidence(chunks, self.context_char_budget)
+        prediction = await self.program.run_generate(
+            brand_evidence=evidence,
+            creative_brief=generation_brief(request),
+        )
+        payload = {"variants": list(prediction.variants or [])}
         creatives = self._parse_variants(payload, variant_count)
         creatives = [
             apply_creative_constraints(creative, request.performance_constraints)
@@ -78,7 +84,7 @@ class CreativeGenerationAgent:
             explanation=explanation,
             context_used=chunks,
             model=self.gemini.name,
-            prompt_chars=len(system) + len(user),
+            prompt_chars=self.program.generate_tracker.last_prompt_chars,
         )
 
     def _parse_variants(self, payload: dict, variant_count: int) -> list[Creative]:
@@ -107,13 +113,12 @@ class CreativeGenerationAgent:
         return creatives
 
     async def _score(self, request, creatives: list[Creative], chunks) -> dict[str, CreativeScore]:
-        system, user = build_critique_prompt(
-            request,
-            [creative.model_dump() for creative in creatives],
-            chunks,
-            self.context_char_budget,
+        prediction = await self.program.run_critique(
+            brand_evidence=brand_evidence(chunks, self.context_char_budget),
+            creative_brief=critique_brief(request),
+            variants=critique_variants([creative.model_dump() for creative in creatives]),
         )
-        payload = await self.gemini.complete_json(system=system, user=user, purpose="critique")
+        payload = {"scores": list(prediction.scores or [])}
         scores: dict[str, CreativeScore] = {}
         for item in payload.get("scores", []):
             if not isinstance(item, dict) or "variant_id" not in item:

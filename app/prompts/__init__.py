@@ -1,13 +1,19 @@
-from app.prompts.templates import (
-    assemble_context,
-    build_critique_prompt,
-    build_generation_prompt,
-    build_optimize_prompt,
+from app.prompts.context import (
+    brand_evidence,
+    critique_brief,
+    critique_variants,
+    generation_brief,
+    optimize_brief,
+    summarize_chunks,
 )
+from app.prompts.modules import CreativeDspyProgram
 
 __all__ = [
-    "assemble_context",
-    "build_critique_prompt",
-    "build_generation_prompt",
-    "build_optimize_prompt",
+    "CreativeDspyProgram",
+    "brand_evidence",
+    "critique_brief",
+    "critique_variants",
+    "generation_brief",
+    "optimize_brief",
+    "summarize_chunks",
 ]

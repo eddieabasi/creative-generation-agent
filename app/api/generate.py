@@ -45,7 +45,7 @@ async def health(request: Request) -> HealthResponse:
         embeddings=settings.embedding_name,
         rag_store=settings.rag_store,
         brand_documents=len(store),
-        prompt_layer="templates",
+        prompt_layer="dspy",
     )
 
 

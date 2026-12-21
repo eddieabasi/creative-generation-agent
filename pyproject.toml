@@ -1,10 +1,11 @@
 [project]
 name = "creative-generation-agent"
 version = "0.1.0"
-description = "Creative generation and optimization agent with Gemini prompt engineering and brand RAG."
+description = "Creative generation and optimization agent with DSPy modules, mockable Gemini, and brand RAG."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "dspy>=3.5",
     "fastapi>=0.115",
     "google-cloud-secret-manager>=2.21",
     "google-genai>=1.0",

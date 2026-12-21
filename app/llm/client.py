@@ -10,6 +10,12 @@ from typing import Any, Protocol
 logger = logging.getLogger("creative.llm")
 
 JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
+DSPY_FIELD = re.compile(
+    r"\[\[ ## (?P<name>\w+) ## \]\]\n(?P<value>.*?)(?=\n\[\[ ## |\nRespond with|\Z)",
+    re.DOTALL,
+)
+EVIDENCE_META = re.compile(r"\[[^\]]+\]|score=\S+")
+WORD = re.compile(r"[A-Za-z0-9']+")
 
 
 class GeminiClient(Protocol):
@@ -37,8 +43,36 @@ def parse_json_payload(text: str) -> dict[str, Any]:
     raise ValueError("Model response was not valid JSON")
 
 
+def dspy_field(user: str, name: str) -> str:
+    for match in DSPY_FIELD.finditer(user):
+        if match.group("name") == name:
+            return match.group("value").strip()
+    return ""
+
+
+def has_brand_evidence(evidence: str) -> bool:
+    text = evidence.strip()
+    return bool(text) and text != "(none)"
+
+
+def grounding_phrase(evidence: str, word_count: int = 5) -> str:
+    excerpts: list[str] = []
+    for line in evidence.splitlines():
+        excerpts.append(line.split(": ", 1)[1] if ": " in line else line)
+    cleaned = EVIDENCE_META.sub(" ", " ".join(excerpts) or evidence)
+    words = [word for word in WORD.findall(cleaned) if len(word) > 2]
+    if not words:
+        return "retrieved brand evidence"
+    return " ".join(words[:word_count])
+
+
 class MockGeminiClient:
-    """Deterministic stand-in used by local runs and tests."""
+    """Deterministic stand-in used by local runs and tests.
+
+    Generate, critique, and optimize all read retrieved brand evidence from the
+    DSPy prompt. Changing or removing that evidence changes the creative text
+    and the critic notes.
+    """
 
     name = "mock-gemini"
 
@@ -51,6 +85,21 @@ class MockGeminiClient:
         if purpose == "optimize":
             return self._optimize(user)
         raise ValueError(f"Unknown mock purpose: {purpose}")
+
+    def _evidence(self, user: str) -> str:
+        evidence = dspy_field(user, "brand_evidence")
+        if evidence:
+            return evidence
+        match = re.search(
+            r"Retrieved brand evidence:\n(.*?)(?:\n\nCreative brief:|\Z)",
+            user,
+            re.DOTALL,
+        )
+        return match.group(1).strip() if match else "(none)"
+
+    def _brief(self, user: str) -> str:
+        brief = dspy_field(user, "creative_brief")
+        return brief or user
 
     def _variant_count(self, user: str) -> int:
         match = re.search(r"variant_count:\s*(\d+)", user)
@@ -65,98 +114,162 @@ class MockGeminiClient:
     def _generate(self, user: str) -> dict[str, Any]:
         count = self._variant_count(user)
         inventory = self._inventory(user)
-        catalog = [
-            {
-                "headline": "Wet rock, steady foot.",
-                "body": "Trail outsole bite for dawn loops on wet granite. Pack light and start before the city wakes.",
-                "cta": "Shop trail shoes",
-                "image_prompt": "Close crop of a trail shoe on wet granite at dawn, overcast rim light, readable logo, no faces.",
-                "angle": "product-proof",
-                "rationale": "Matches the past paid social winner that named traction and weather.",
-            },
-            {
-                "headline": "Before the city wakes.",
-                "body": "A 280g trail shoe for urban runners who train early. Grip holds when the path is still wet.",
-                "cta": "See the fit",
-                "image_prompt": "Urban trailhead at dawn, runner from behind, shoe in foreground, natural light, no studio fashion.",
-                "angle": "time-of-day",
-                "rationale": "Uses the approved dawn tone and the core audience habit of early training.",
-            },
-            {
-                "headline": "Packs into the bottle pocket.",
-                "body": "Weather-ready layer and shoe pairing for road-to-trail commutes. Specific kit, no hype.",
-                "cta": "Build the kit",
-                "image_prompt": "Trail shell packed beside a running bottle, muted daylight, product-first crop.",
-                "angle": "use-case",
-                "rationale": "Follows brand voice: concrete pack weight and commute use, not motivation slogans.",
-            },
-            {
-                "headline": "Grip for wet granite.",
-                "body": "Search-ready line with the product noun first and a material claim the brand already approved.",
-                "cta": "Shop now",
-                "image_prompt": "Product still of outsole lugs on granite, sharp texture, neutral background.",
-                "angle": "search-clarity",
-                "rationale": "Search winners named the use case and a material instead of brand-only copy.",
-            },
-            {
-                "headline": "Thirty-day trail fit.",
-                "body": "Try the shoe on real loops. If the fit fails on trail, send it back. Proof over slogans.",
-                "cta": "Try the trail fit",
-                "image_prompt": "Worn trail shoe after a wet loop, honest mud detail, overcast light.",
-                "angle": "offer-proof",
-                "rationale": "Reuses the 30-day trail fit guarantee from the past winning social body.",
-            },
-        ]
+        evidence = self._evidence(user)
+        brief = self._brief(user)
+        variants = [self._grounded_variant(index, evidence, brief, inventory) for index in range(count)]
+        return {"variants": variants}
+
+    def _grounded_variant(
+        self,
+        index: int,
+        evidence: str,
+        brief: str,
+        inventory: str,
+    ) -> dict[str, str]:
+        angles = ["product-proof", "time-of-day", "use-case", "search-clarity", "offer-proof"]
+        angle = angles[index % len(angles)]
+        if not has_brand_evidence(evidence):
+            objective = ""
+            match = re.search(r"campaign_objective:\s*(.*)", brief)
+            if match:
+                objective = match.group(1).strip()
+            headline = "Brief-only product line"
+            if inventory == "search":
+                headline = "Brief-only search line"
+            body = "No retrieved brand evidence. Copy written from the campaign brief only."
+            return {
+                "headline": headline,
+                "body": body,
+                "cta": "Learn more",
+                "image_prompt": "Product-first photograph based on the brief, natural light, no brand archive cues.",
+                "angle": angle,
+                "rationale": "Generated from the campaign brief because retrieval returned no brand evidence.",
+            }
+
+        phrase = grounding_phrase(evidence, word_count=4 + index)
+        headline = phrase[:40].rstrip(" ,.")
         if inventory == "search":
-            catalog[0]["headline"] = "Trail shoes, wet-rock grip"
-            catalog[0]["body"] = "Outsole bite for wet granite. Product noun first."
-        return {"variants": catalog[:count]}
+            headline = f"{phrase.split()[0]} {phrase}".strip()[:30].rstrip(" ,.")
+        body = (
+            f"{phrase}. Grounded in retrieved brand evidence for this brief, "
+            "with concrete product proof and no hype."
+        )
+        return {
+            "headline": headline or "Grounded brand line",
+            "body": body,
+            "cta": "Shop the proof",
+            "image_prompt": (
+                f"Product-first crop that reflects retrieved evidence: {phrase}. "
+                "Natural light, readable logo, no faces required."
+            ),
+            "angle": angle,
+            "rationale": f"Uses retrieved brand evidence phrase '{phrase}'.",
+        }
 
     def _critique(self, user: str) -> dict[str, Any]:
-        variant_lines = re.findall(r"- ((?:v|opt-)\d+):\s*(.*)", user)
-        if not variant_lines:
-            variant_lines = [("v1", user)]
+        evidence = self._evidence(user)
+        variants = self._parse_variants(user)
         scores = []
-        for index, (variant_id, variant_text) in enumerate(variant_lines):
-            base = 88 - index * 4
-            notes = "Specific product proof and brand-safe language."
+        grounded = has_brand_evidence(evidence)
+        phrase = grounding_phrase(evidence) if grounded else ""
+        evidence_tokens = {word.lower() for word in WORD.findall(evidence)} if grounded else set()
+        for index, variant in enumerate(variants):
+            variant_id = str(variant.get("variant_id") or f"v{index + 1}")
+            variant_text = " ".join(
+                str(variant.get(key, ""))
+                for key in ("headline", "body", "cta", "image_prompt", "rationale")
+            )
+            overlap = len(evidence_tokens.intersection({word.lower() for word in WORD.findall(variant_text)}))
+            if not grounded:
+                base = 62 - index * 3
+                notes = "No retrieved brand evidence; scored from the brief only."
+                brand_fit = max(0, base - 8)
+            else:
+                base = min(96, 78 + min(overlap, 8) - index * 3)
+                notes = (
+                    f"Compared with retrieved brand evidence '{phrase}'. "
+                    f"Overlap tokens: {overlap}."
+                )
+                brand_fit = min(100, base + 3)
             if "beast" in variant_text.lower():
                 base = 41
-                notes = "Hype language matches the underperforming past creative."
+                notes = (
+                    "Hype language conflicts with retrieved brand evidence."
+                    if grounded
+                    else "Hype language is weak even without retrieved brand evidence."
+                )
+                brand_fit = 38
             scores.append(
                 {
                     "variant_id": variant_id,
                     "overall": base,
-                    "brand_fit": min(100, base + 3),
+                    "brand_fit": brand_fit,
                     "clarity": min(100, base + 1),
                     "cta_strength": max(0, base - 2),
-                    "constraint_compliance": 92,
+                    "constraint_compliance": 92 if grounded else 80,
                     "notes": notes,
                 }
             )
         return {"scores": scores}
 
+    def _parse_variants(self, user: str) -> list[dict[str, Any]]:
+        raw = dspy_field(user, "variants")
+        if raw:
+            try:
+                payload = json.loads(raw)
+                if isinstance(payload, list) and payload:
+                    return [item for item in payload if isinstance(item, dict)]
+            except json.JSONDecodeError:
+                pass
+        variant_lines = re.findall(r"- ((?:v|opt-)\d+):\s*(.*)", user)
+        if variant_lines:
+            return [
+                {"variant_id": variant_id, "headline": text, "body": text, "cta": ""}
+                for variant_id, text in variant_lines
+            ]
+        return [{"variant_id": "v1", "headline": user, "body": user, "cta": ""}]
+
     def _optimize(self, user: str) -> dict[str, Any]:
-        headline = "Wet rock, steady foot."
-        body = "Trail outsole bite for dawn loops. The fit guarantee stays, and the claim stays specific."
-        cta = "Shop trail shoes"
-        image_prompt = "Close crop of a trail shoe on wet granite at dawn, readable logo, no faces."
-        changes = ["Tightened the headline to product proof", "Removed hype if present"]
-        feedback_match = re.search(r"feedback:\s*(.*)", user)
+        evidence = self._evidence(user)
+        brief = self._brief(user)
+        feedback_match = re.search(r"feedback:\s*(.*)", brief)
         feedback = feedback_match.group(1).lower() if feedback_match else ""
+        changes = ["Rewrote the creative from reviewer feedback"]
+        if not has_brand_evidence(evidence):
+            headline = "Brief-only refined line"
+            body = "No retrieved brand evidence. Refined from reviewer feedback and the brief only."
+            cta = "Learn more"
+            image_prompt = "Product-first photograph based on the brief, no brand archive cues."
+            rationale = "Optimized from feedback because retrieval returned no brand evidence."
+            angle = "brief-only"
+        else:
+            phrase = grounding_phrase(evidence, word_count=5)
+            headline = phrase[:40].rstrip(" ,.") or "Grounded refined line"
+            body = (
+                f"{phrase}. Refined with retrieved brand evidence and the reviewer feedback."
+            )
+            cta = "Shop the proof"
+            image_prompt = f"Product-first crop grounded in retrieved evidence: {phrase}."
+            rationale = f"Moved the line toward retrieved brand evidence '{phrase}'."
+            angle = "product-proof"
+            changes.append("Grounded the rewrite in retrieved brand evidence")
         if "cta" in feedback or "call to action" in feedback:
-            cta = "See trail fit"
+            cta = "See trail fit" if has_brand_evidence(evidence) else "See the brief"
             changes.append("Made the CTA more specific")
         if "shorter" in feedback or "character" in feedback:
-            body = "Outsole bite for wet dawn loops. Specific, calm, and short."
+            body = (
+                f"{grounding_phrase(evidence, word_count=4)}. Short, specific, and grounded."
+                if has_brand_evidence(evidence)
+                else "Short brief-only line with no retrieved brand evidence."
+            )
             changes.append("Shortened the body to the brief limit")
         return {
             "headline": headline,
             "body": body,
             "cta": cta,
             "image_prompt": image_prompt,
-            "angle": "product-proof",
-            "rationale": "Moved the line toward the past winning traction creative.",
+            "angle": angle,
+            "rationale": rationale,
             "changes": changes,
         }
 
