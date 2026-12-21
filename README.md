@@ -1,6 +1,6 @@
 # Creative Generation and Optimization Agent
 
-Agent that generates, iterates, and ranks advertising creatives: headlines, body copy, CTAs, and image prompts. A brief supplies the campaign objective, audience, inventory type, and constraints. The service retrieves brand guidelines and past performance, builds a Gemini-oriented prompt, generates variants, scores them, and returns structured results with explanations.
+Agent that generates, iterates, and ranks advertising creatives: headlines, body copy, CTAs, and image prompts. A brief supplies the campaign objective, audience, inventory type, and constraints. The service retrieves brand guidelines and past performance, runs DSPy generate, critique, and optimize modules, and returns structured results with explanations.
 
 The local MVP runs without Vertex AI or Secret Manager. Production uses Cloud Run, Secret Manager, and Vertex AI Gemini plus Vertex embeddings. Paid GCP resources are not required to develop or test.
 
@@ -17,7 +17,7 @@ Caller
   v
 Creative agent
   1. retrieve brand and performance chunks (RAG)
-  2. assemble a budgeted Gemini prompt
+  2. budget the retrieved evidence into DSPy inputs
   3. generate one or more creative variants
   4. critique and score the variants
   5. apply character and claim guardrails
@@ -26,12 +26,12 @@ Creative agent
 
 Design choices:
 
-- Prompt layer: explicit templates in `app/prompts/templates.py`, with a system role, retrieved evidence, brief, constraints, and a JSON contract. This is the systematic prompt surface; DSPy modules can replace the same functions later.
-- Model gateway: mock Gemini by default; Vertex AI Gemini when `GEMINI_PROVIDER=vertex`; LiteLLM when `GEMINI_PROVIDER=litellm`.
+- Prompt layer: DSPy modules in `app/prompts/modules.py` for generate, critique, and optimize. Each module receives budgeted `brand_evidence` plus the brief. A custom DSPy engine forwards the formatted prompt to `GeminiClient.complete_json`.
+- Model gateway: mock Gemini by default; Vertex AI Gemini when `GEMINI_PROVIDER=vertex`; LiteLLM when `GEMINI_PROVIDER=litellm`. The mock reads retrieved evidence from the DSPy prompt, so changing or removing chunks changes creative text, critic notes, and optimized copy.
 - RAG store: in-memory library loaded from `data/brand_library.json`. Local hashing embeddings keep tests offline. Vertex `text-embedding-005` is used when `EMBEDDING_PROVIDER=vertex`. Cloud SQL or pgvector can replace `MemoryBrandStore` later; the retriever contract stays the same.
-- Context window: retrieval returns the top-k brand chunks, then `summarize_chunks` drops or truncates lower-scoring text to `CONTEXT_CHAR_BUDGET`.
+- Context window: retrieval returns the top-k brand chunks, then `summarize_chunks` drops or truncates lower-scoring text to `CONTEXT_CHAR_BUDGET`. That budgeted text is the DSPy `brand_evidence` field.
 
-Gemini calls go through `GeminiClient.complete_json`, so tests inject `MockGeminiClient`.
+Gemini calls go through `GeminiClient.complete_json`, so tests inject `MockGeminiClient`. `/health` reports `prompt_layer` as `dspy`.
 
 ## Local setup
 
@@ -143,7 +143,7 @@ If `CREATIVE_API_TOKEN` is set, send `Authorization: Bearer <token>` or `X-Api-T
 uv run pytest
 ```
 
-Coverage includes prompt assembly, RAG retrieval, mocked generation, optimization, API routes, and a storyboard that generates from the sample brief and checks creative structure.
+Coverage includes DSPy signatures, RAG retrieval, mocked generation, optimization, API routes, a storyboard that generates from the sample brief, and grounding tests that fail if creative text stays the same after retrieved chunks change or disappear.
 
 ## Configuration
 
